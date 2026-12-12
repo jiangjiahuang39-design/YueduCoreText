@@ -336,11 +336,29 @@ public final class BrowserLayoutSession {
         #if DEBUG
         BrowserLayoutDeviceDiagnostic.summary("🔬 BROWSER_DEVICE sessionEnsure start spine=\(diagnosticSpine) htmlLen=\(input.html.count) cssCount=\(input.stylesheets.count)")
         #endif
+        // Keep the existing per-stage metrics instead of discarding them.
+        // This does not change the layout pipeline; it only exposes timings
+        // already collected by BrowserLayoutDocument / CSSFrontend.
+        var layoutMetrics = LayoutMetrics()
+        let makeLayoutStart = ProcessInfo.processInfo.systemUptime
         let result = try document.makeLayout(
             containerSize: canvasSize,
+            metrics: &layoutMetrics,
             fragmentHeight: config.writingMode == .horizontal ? config.renderHeight : config.renderWidth
         )
+        let makeLayoutElapsedMs = (ProcessInfo.processInfo.systemUptime - makeLayoutStart) * 1000
         #if DEBUG
+        let stageDetails = layoutMetrics.stages.keys.sorted().map { name in
+            let elapsedMs = (layoutMetrics.stages[name] ?? 0) * 1000
+            return "\(name)=\(String(format: "%.1f", elapsedMs))ms"
+        }.joined(separator: ",")
+        BrowserLayoutDeviceDiagnostic.summary(
+            "🔬 BROWSER_DEVICE sessionEnsure metrics spine=\(diagnosticSpine) "
+            + "makeLayout=\(String(format: "%.1f", makeLayoutElapsedMs))ms "
+            + "stageTotal=\(String(format: "%.1f", layoutMetrics.total * 1000))ms "
+            + "nodes=\(result.nodeCount) boxes=\(result.boxCount) "
+            + "stages={\(stageDetails)}"
+        )
         BrowserLayoutDeviceDiagnostic.summary("🔬 BROWSER_DEVICE sessionEnsure makeLayoutDone spine=\(diagnosticSpine) boxes=\(result.boxCount) content=\(result.contentSize)")
         #endif
         sourceText = result.sourceText
@@ -351,15 +369,27 @@ public final class BrowserLayoutSession {
         pipelineLinkAnchors = result.linkAnchors
         pipelineMediaAttachments = result.mediaAttachments
         pipelinePronunciationHints = result.pronunciationHints
+        let postProcessStart = ProcessInfo.processInfo.systemUptime
         pipelineParagraphRanges = BrowserLayoutSemanticContent.paragraphRanges(in: result.rootBox)
         pipeline = result
+        #if DEBUG
+        BrowserLayoutDeviceDiagnostic.summary(
+            "🔬 BROWSER_DEVICE sessionEnsure postProcess spine=\(diagnosticSpine) "
+            + "elapsedMs=\(String(format: "%.1f", (ProcessInfo.processInfo.systemUptime - postProcessStart) * 1000))"
+        )
+        #endif
+        let walkerStart = ProcessInfo.processInfo.systemUptime
         walker = PageWalker(
             box: result.rootBox,
             pageSize: LogicalFlow.size(canvasSize, mode: config.writingMode),
             contentInsets: LogicalFlow.insets(config.contentInsets, mode: config.writingMode)
         )
         #if DEBUG
-        BrowserLayoutDeviceDiagnostic.summary("🔬 BROWSER_DEVICE sessionEnsure walkerCreated spine=\(diagnosticSpine) pageSize=\(canvasSize) rootLines=\(result.rootBox.lines.count) rootChildren=\(result.rootBox.children.count)")
+        BrowserLayoutDeviceDiagnostic.summary(
+            "🔬 BROWSER_DEVICE sessionEnsure walkerCreated spine=\(diagnosticSpine) "
+            + "elapsedMs=\(String(format: "%.1f", (ProcessInfo.processInfo.systemUptime - walkerStart) * 1000)) "
+            + "pageSize=\(canvasSize) rootLines=\(result.rootBox.lines.count) rootChildren=\(result.rootBox.children.count)"
+        )
         #endif
         Self.logK1K2Layout(rootBox: result.rootBox, config: config, spine: diagnosticSpine, generation: generation)
         #if DEBUG
