@@ -2,6 +2,23 @@ import UIKit
 
 /// A checkpoint contains no CoreText objects. Recreating an evicted paragraph's
 /// typesetter can resume here without rebreaking its preceding lines.
+
+/// DEBUG performance counters for one synchronous chapter layout transaction.
+/// Values are accumulated across recursive block, flex, table and inline layout.
+final class LayoutPerformanceProbe {
+    var blockLayoutCalls = 0
+    var inlineParagraphs = 0
+    var inlineRuns = 0
+    var inlineCharacters = 0
+    var emittedLines = 0
+    var lineBreakAttempts = 0
+    var attributedBuildSeconds: TimeInterval = 0
+    var typesetterSeconds: TimeInterval = 0
+    var lineBreakSeconds: TimeInterval = 0
+    var lineMetricsSeconds: TimeInterval = 0
+    var lineAssemblySeconds: TimeInterval = 0
+}
+
 struct InlineLayoutCheckpoint {
     var characterIndex = 0
     var y: CGFloat = 0
