@@ -181,7 +181,9 @@ final class BrowserViewportLayoutState {
         guard needed else { return [] }
         if entry.cursor == nil {
             prepareRuns()
-            _ = InlineLayout.layoutLines(runs: box.inlineRuns, context: context) { entry.cursor = $0 }
+            _ = InlineLayout.layoutLines(
+                runs: box.inlineRuns, context: context, cursorSink: { entry.cursor = $0 }
+            )
         }
         guard let cursor = entry.cursor else { entry.complete = true; entry.height = 0; return [] }
         var first = entry.geometry.firstIndex { $0.end.y >= localMin } ?? entry.geometry.count
