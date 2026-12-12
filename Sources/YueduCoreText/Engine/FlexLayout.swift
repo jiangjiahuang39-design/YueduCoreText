@@ -43,6 +43,7 @@ enum FlexLayout {
         let viewportHeight: CGFloat?
         let viewportWidth: CGFloat?
         let viewport: BrowserViewportLayoutState?
+        let performanceProbe: LayoutPerformanceProbe?
     }
 
     private struct Item {
@@ -366,7 +367,8 @@ enum FlexLayout {
             fontResolver: env.fontResolver,
             cjkTypographyStyle: env.cjkTypographyStyle,
             fragmentHeight: env.fragmentHeight,
-            viewportHeight: env.viewportHeight, viewportWidth: env.viewportWidth, viewport: env.viewport
+            viewportHeight: env.viewportHeight, viewportWidth: env.viewportWidth, viewport: env.viewport,
+            performanceProbe: env.performanceProbe
         )
         return item.box.frame.height
     }
