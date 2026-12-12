@@ -35,8 +35,12 @@ enum BlockLayout {
         fragmentHeight: CGFloat? = nil,
         viewportHeight: CGFloat? = nil,
         viewportWidth: CGFloat? = nil,
-        viewport: BrowserViewportLayoutState? = nil
+        viewport: BrowserViewportLayoutState? = nil,
+        performanceProbe: LayoutPerformanceProbe? = nil
     ) -> CGFloat {
+        #if DEBUG
+        performanceProbe?.blockLayoutCalls += 1
+        #endif
         // Retained as a source-compatible call-site parameter while Phase 4E0
         // callers are migrated. It is deliberately not a geometry input:
         // InlineFormattingContext must use this box's final content width.
@@ -52,7 +56,8 @@ enum BlockLayout {
                 fragmentHeight: fragmentHeight,
                 viewportHeight: viewportHeight,
                 viewportWidth: viewportWidth,
-                viewport: viewport
+                viewport: viewport,
+                performanceProbe: performanceProbe
             )
         }
         resolveBlockReplacedSize(
@@ -142,7 +147,7 @@ enum BlockLayout {
             rootFontSize: rootFontSize, textWritingMode: textWritingMode, sourceText: sourceText,
             fontResolver: fontResolver, cjkTypographyStyle: cjkTypographyStyle,
             fragmentHeight: fragmentHeight, viewportHeight: viewportHeight, viewportWidth: viewportWidth,
-            viewport: viewport)
+            viewport: viewport, performanceProbe: performanceProbe)
 
         for child in box.children {
             // A caller that will discard this tree stops here (see `LayoutAbandonment`).
@@ -153,7 +158,7 @@ enum BlockLayout {
                     child, in: box, rootFontSize: rootFontSize, textWritingMode: textWritingMode,
                     sourceText: sourceText, fontResolver: fontResolver, cjkTypographyStyle: cjkTypographyStyle,
                     fragmentHeight: fragmentHeight, viewportHeight: viewportHeight, viewportWidth: viewportWidth,
-                    viewport: viewport)
+                    viewport: viewport, performanceProbe: performanceProbe)
                 continue
             }
             // Resolve the child's used box model before positioning it. Reading
@@ -208,7 +213,8 @@ enum BlockLayout {
                     fontResolver: fontResolver,
                     cjkTypographyStyle: cjkTypographyStyle,
                     fragmentHeight: fragmentHeight,
-                    viewportHeight: viewportHeight, viewportWidth: viewportWidth, viewport: viewport
+                    viewportHeight: viewportHeight, viewportWidth: viewportWidth, viewport: viewport,
+                    performanceProbe: performanceProbe
                 )
 
                 let borderBoxBlockExtent = child.borders.vertical + child.padding.vertical + childContentHeight
@@ -301,7 +307,8 @@ enum BlockLayout {
                     fontResolver: fontResolver,
                     cjkTypographyStyle: cjkTypographyStyle,
                     fragmentHeight: fragmentHeight,
-                    viewportHeight: viewportHeight, viewportWidth: viewportWidth, viewport: viewport
+                    viewportHeight: viewportHeight, viewportWidth: viewportWidth, viewport: viewport,
+                    performanceProbe: performanceProbe
                 )
 
                 // A first-child fold inside the child's own layout grows its
@@ -405,7 +412,8 @@ enum BlockLayout {
                         fontResolver: fontResolver,
                         cjkTypographyStyle: cjkTypographyStyle,
                         fragmentHeight: fragmentHeight,
-                        viewportHeight: viewportHeight, viewportWidth: viewportWidth
+                        viewportHeight: viewportHeight, viewportWidth: viewportWidth,
+                        performanceProbe: performanceProbe
                     )
                 }
             }
@@ -474,7 +482,9 @@ enum BlockLayout {
                 box.lines = viewport.lines(for: box, context: context, prepareRuns: layOutInlineBlocks)
             } else {
                 layOutInlineBlocks()
-                box.lines = InlineLayout.layoutLines(runs: box.inlineRuns, context: context)
+                box.lines = InlineLayout.layoutLines(
+                    runs: box.inlineRuns, context: context, performanceProbe: performanceProbe
+                )
             }
         }
         #if DEBUG
@@ -772,7 +782,8 @@ enum BlockLayout {
         _ child: BlockBox, in box: BlockBox, rootFontSize: CGFloat, textWritingMode: ReaderWritingMode?,
         sourceText: String, fontResolver: (([String], Int, Bool, CGFloat) -> UIFont?)?,
         cjkTypographyStyle: CJKTypographyStyle?, fragmentHeight: CGFloat?,
-        viewportHeight: CGFloat?, viewportWidth: CGFloat?, viewport: BrowserViewportLayoutState?
+        viewportHeight: CGFloat?, viewportWidth: CGFloat?, viewport: BrowserViewportLayoutState?,
+        performanceProbe: LayoutPerformanceProbe?
     ) {
         // Out of the flow (CSS 2.1 §9.6): it takes no room, and no
         // margin or float of this box's content meets it. Its
@@ -795,7 +806,8 @@ enum BlockLayout {
             floatContext: nil, blockOffsetY: 0, sourceText: sourceText,
             fontResolver: fontResolver, cjkTypographyStyle: cjkTypographyStyle,
             fragmentHeight: fragmentHeight,
-            viewportHeight: viewportHeight, viewportWidth: viewportWidth, viewport: viewport
+            viewportHeight: viewportHeight, viewportWidth: viewportWidth, viewport: viewport,
+            performanceProbe: performanceProbe
         )
         let size = child.frame.rawValue.size
         let x: CGFloat
@@ -935,14 +947,14 @@ extension BlockLayout {
         rootFontSize: CGFloat, textWritingMode: ReaderWritingMode?, sourceText: String,
         fontResolver: (([String], Int, Bool, CGFloat) -> UIFont?)?, cjkTypographyStyle: CJKTypographyStyle?,
         fragmentHeight: CGFloat?, viewportHeight: CGFloat?, viewportWidth: CGFloat?,
-        viewport: BrowserViewportLayoutState?
+        viewport: BrowserViewportLayoutState?, performanceProbe: LayoutPerformanceProbe?
     ) {
         guard laysOutFlexItems(box, writingMode: writingMode) else { return }
         cursorBlock = FlexLayout.layOutItems(of: box, env: FlexLayout.Environment(
             rootFontSize: rootFontSize, textWritingMode: textWritingMode, sourceText: sourceText,
             fontResolver: fontResolver, cjkTypographyStyle: cjkTypographyStyle,
             fragmentHeight: fragmentHeight, viewportHeight: viewportHeight, viewportWidth: viewportWidth,
-            viewport: viewport))
+            viewport: viewport, performanceProbe: performanceProbe))
     }
 
     /// A picture's used size in a container `containingInlineSize` wide, for
