@@ -102,9 +102,15 @@ enum InlineLayout {
     static func layoutLines(
         runs: [InlineRun],
         context: InlineFormattingContext,
-        cursorSink: ((InlineLayoutCursor) -> Void)? = nil
+        cursorSink: ((InlineLayoutCursor) -> Void)? = nil,
+        performanceProbe: LayoutPerformanceProbe? = nil
     ) -> [LayoutLine] {
         guard !runs.isEmpty else { return [] }
+        #if DEBUG
+        performanceProbe?.inlineParagraphs += 1
+        performanceProbe?.inlineRuns += runs.count
+        performanceProbe?.inlineCharacters += runs.reduce(0) { $0 + ($1.text as NSString).length }
+        #endif
         let maxWidth = context.containingInlineSize
         let lineHeight = context.lineHeight
         let sourceText = context.sourceText
@@ -122,6 +128,9 @@ enum InlineLayout {
         // Build the attributed string mirroring the runs. Atomic runs become
         // U+FFFC with a CTRunDelegate sized to the image so the line breaker
         // treats them as atomic, unbreakable boxes.
+        #if DEBUG
+        let attributedBuildStart = CACurrentMediaTime()
+        #endif
         let attributed = NSMutableAttributedString()
         var runAttributedStart: [Int] = []   // attributed-string offset per run
         var runShapedLength: [Int] = []      // its length there; the runs lie end to end
@@ -332,6 +341,9 @@ enum InlineLayout {
                 return content.ascent + content.descent
             }.max() ?? 0
         }
+        #if DEBUG
+        performanceProbe?.attributedBuildSeconds += CACurrentMediaTime() - attributedBuildStart
+        #endif
         func lineMetrics(_ info: CoreTextLineBreaker.LineBreak) -> (height: CGFloat, baseline: CGFloat) {
             var above: CGFloat = -.greatestFiniteMagnitude
             var below: CGFloat = -.greatestFiniteMagnitude
@@ -677,16 +689,28 @@ enum InlineLayout {
         if !needsPerLineIntervals, cursorSink == nil {
             // `nowrap` text holds its own breaks (`TextBreakingAttributes.noWrap`);
             // the rest of the paragraph wraps around it.
+            #if DEBUG
+            let breakStart = CACurrentMediaTime()
+            #endif
             let breaks = breaker.breakLines(
                 attributed: attributed,
                 maxWidth: maxWidth
             )
+            #if DEBUG
+            performanceProbe?.lineBreakSeconds += CACurrentMediaTime() - breakStart
+            performanceProbe?.lineBreakAttempts += breaks.count
+            let assemblyStart = CACurrentMediaTime()
+            #endif
             var yTop: CGFloat = 0
             let lines = breaks.map { breakInfo in
                 let line = makeLayoutLine(breakInfo, interval: noExclusion, yTop: yTop)
                 yTop += line.height
                 return line
             }
+            #if DEBUG
+            performanceProbe?.lineAssemblySeconds += CACurrentMediaTime() - assemblyStart
+            performanceProbe?.emittedLines += lines.count
+            #endif
             _ = delegateBoxes
             _ = rubyDelegateBoxes
             return lines
@@ -695,7 +719,13 @@ enum InlineLayout {
         // Capture a value, never the sink: the sink can own the entry which
         // retains this cursor, so retaining that closure would form a cycle.
         let reusesViewportLine = cursorSink != nil
+        #if DEBUG
+        let typesetterStart = CACurrentMediaTime()
+        #endif
         let typesetter = CTTypesetterCreateWithAttributedString(CoreTextLineBreaker.shapingText(attributed))
+        #if DEBUG
+        performanceProbe?.typesetterSeconds += CACurrentMediaTime() - typesetterStart
+        #endif
         let nsString = attributed.string as NSString
         let cursor = InlineLayoutCursor { state, lineBreakAttempts in
             var charIndex = state.characterIndex
@@ -751,6 +781,10 @@ enum InlineLayout {
                     metrics = previous.metrics
                 } else {
                     lineBreakAttempts += 1
+                    #if DEBUG
+                    performanceProbe?.lineBreakAttempts += 1
+                    let breakStart = CACurrentMediaTime()
+                    #endif
                     guard let next = breaker.breakNextLine(
                         typesetter: typesetter,
                         charIndex: &trialIndex,
@@ -759,9 +793,23 @@ enum InlineLayout {
                         nsString: nsString,
                         total: attributed.length,
                         recordMemory: false
-                    ) else { break }
+                    ) else {
+                        #if DEBUG
+                        performanceProbe?.lineBreakSeconds += CACurrentMediaTime() - breakStart
+                        #endif
+                        break
+                    }
+                    #if DEBUG
+                    performanceProbe?.lineBreakSeconds += CACurrentMediaTime() - breakStart
+                    #endif
                     candidate = next
+                    #if DEBUG
+                    let metricsStart = CACurrentMediaTime()
+                    #endif
                     metrics = lineMetrics(next)
+                    #if DEBUG
+                    performanceProbe?.lineMetricsSeconds += CACurrentMediaTime() - metricsStart
+                    #endif
                     measured = (effectiveMaxWidth, next, trialIndex, metrics)
                 }
 
@@ -782,8 +830,15 @@ enum InlineLayout {
             charIndex = resolvedNextIndex
             MemoryTracker.record(.ctLineRun, bytes: 192)
 
+            #if DEBUG
+            let assemblyStart = CACurrentMediaTime()
+            #endif
             let line = makeLayoutLine(breakInfo, interval: interval, yTop: yTop,
                                       measuredMetrics: reusesViewportLine ? measured?.metrics : nil)
+            #if DEBUG
+            performanceProbe?.lineAssemblySeconds += CACurrentMediaTime() - assemblyStart
+            performanceProbe?.emittedLines += 1
+            #endif
             state.characterIndex = charIndex
             state.y = yTop + line.height
             state.lineCount += 1
