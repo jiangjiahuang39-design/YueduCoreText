@@ -26,7 +26,8 @@ enum TableLayout {
         fragmentHeight: CGFloat? = nil,
         viewportHeight: CGFloat? = nil,
         viewportWidth: CGFloat? = nil,
-        viewport: BrowserViewportLayoutState? = nil
+        viewport: BrowserViewportLayoutState? = nil,
+        performanceProbe: LayoutPerformanceProbe? = nil
     ) -> CGFloat {
         let sides = BlockLayout.resolveSides(
             box, containerWidth: containerWidth, rootFontSize: rootFontSize, writingMode: .horizontal
@@ -84,7 +85,8 @@ enum TableLayout {
                         fontResolver: fontResolver,
                         cjkTypographyStyle: cjkTypographyStyle,
                         fragmentHeight: fragmentHeight,
-                        viewportHeight: viewportHeight, viewportWidth: viewportWidth, viewport: viewport
+                        viewportHeight: viewportHeight, viewportWidth: viewportWidth, viewport: viewport,
+                        performanceProbe: performanceProbe
                     )
                     cells.append((cell, x, width, contentHeight))
                     x += width + spacing.horizontal
@@ -131,7 +133,8 @@ enum TableLayout {
                             fontResolver: fontResolver,
                             cjkTypographyStyle: cjkTypographyStyle,
                             fragmentHeight: fragmentHeight,
-                            viewportHeight: viewportHeight, viewportWidth: viewportWidth, viewport: viewport
+                            viewportHeight: viewportHeight, viewportWidth: viewportWidth, viewport: viewport,
+                            performanceProbe: performanceProbe
                         )
                     }
                     cell.box.contentSize.height = area
