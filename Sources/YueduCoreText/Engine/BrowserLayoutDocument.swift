@@ -183,6 +183,11 @@ final class BrowserLayoutDocument {
         // vertical layout transposes — same base as `containerWidth` below.
         let viewportWidth = config.writingMode == .horizontal ? contentWidth : contentHeight
         let viewportHeight = fragmentHeight ?? (config.writingMode == .horizontal ? contentHeight : contentWidth)
+        #if DEBUG
+        let performanceProbe: LayoutPerformanceProbe? = LayoutPerformanceProbe()
+        #else
+        let performanceProbe: LayoutPerformanceProbe? = nil
+        #endif
         metrics.time("layout") {
             if performLayout { _ = BlockLayout.layOut(
                 root: rootBox,
@@ -196,10 +201,27 @@ final class BrowserLayoutDocument {
                 cjkTypographyStyle: config.cjkTypographyStyle,
                 fragmentHeight: fragmentHeight,
                 viewportHeight: viewportHeight,
-                viewportWidth: viewportWidth
+                viewportWidth: viewportWidth,
+                performanceProbe: performanceProbe
             )
             RootElementBox.addInsets(to: rootBox, pageWidth: viewportWidth, rootFontSize: config.rootFontSize) }
         }
+        #if DEBUG
+        if let report = config.onPerformanceDiagnostic, let probe = performanceProbe {
+            func ms(_ value: TimeInterval) -> String { String(format: "%.2f", value * 1000) }
+            let inlineTotal = probe.attributedBuildSeconds + probe.typesetterSeconds + probe.lineBreakSeconds
+                + probe.lineMetricsSeconds + probe.lineAssemblySeconds
+            let layoutElapsed = metrics.stages["layout"] ?? 0
+            report("stage=layout.blockCalls count=\(probe.blockLayoutCalls)")
+            report("stage=layout.inlineParagraphs count=\(probe.inlineParagraphs) runs=\(probe.inlineRuns) chars=\(probe.inlineCharacters) lines=\(probe.emittedLines) breakAttempts=\(probe.lineBreakAttempts)")
+            report("stage=layout.inlineAttributed ms=\(ms(probe.attributedBuildSeconds))")
+            report("stage=layout.inlineCursorTypesetter ms=\(ms(probe.typesetterSeconds))")
+            report("stage=layout.inlineBreak ms=\(ms(probe.lineBreakSeconds))")
+            report("stage=layout.inlineCursorLineMetrics ms=\(ms(probe.lineMetricsSeconds))")
+            report("stage=layout.inlineLineAssembly ms=\(ms(probe.lineAssemblySeconds))")
+            report("stage=layout.other ms=\(ms(max(0, layoutElapsed - inlineTotal)))")
+        }
+        #endif
         if let report = config.onDiagnostic {
             func trace(_ box: BlockBox) {
                 for (index, line) in box.lines.enumerated() {
