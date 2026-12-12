@@ -360,9 +360,6 @@ public final class BrowserLayoutSession {
 
     private func ensureInitialized() throws {
         guard walker == nil, pipeline == nil else { return }
-        #if DEBUG
-        let ensureStart = CACurrentMediaTime()
-        #endif
         let document = BrowserLayoutDocument(
             input: input, config: config, imageLoader: imageLoader, preparedFrontend: preparedFrontend
         )
@@ -378,24 +375,15 @@ public final class BrowserLayoutSession {
         // threw is about an incomplete tree, so a cancelled step reports only the
         // cancellation and ends the session: nothing ever pages that tree.
         let result: BrowserLayoutDocument.BrowserLayoutPipelineResult
-        #if DEBUG
         var layoutMetrics = LayoutMetrics()
         let makeLayoutStart = CACurrentMediaTime()
-        #endif
         do {
             result = try LayoutAbandonment.$whenCancelled.withValue(true) {
-                #if DEBUG
-                return try document.makeLayout(
+                try document.makeLayout(
                     containerSize: canvasSize,
                     metrics: &layoutMetrics,
                     fragmentHeight: config.writingMode == .horizontal ? config.renderHeight : config.renderWidth
                 )
-                #else
-                return try document.makeLayout(
-                    containerSize: canvasSize,
-                    fragmentHeight: config.writingMode == .horizontal ? config.renderHeight : config.renderWidth
-                )
-                #endif
             }
         } catch {
             if Task.isCancelled {
@@ -410,14 +398,12 @@ public final class BrowserLayoutSession {
         }
         #if DEBUG
         let makeLayoutElapsedMs = (CACurrentMediaTime() - makeLayoutStart) * 1000
-        let stageSummary = layoutMetrics.stages.keys.sorted().map { name in
-            let elapsedMs = (layoutMetrics.stages[name] ?? 0) * 1000
-            return "\(name)=\(String(format: "%.1f", elapsedMs))ms"
-        }.joined(separator: " ")
-        BrowserLayoutDeviceDiagnostic.summary(
-            "🔬 BROWSER_DEVICE sessionEnsure makeLayoutTiming spine=\(diagnosticSpine) elapsedMs=\(String(format: "%.1f", makeLayoutElapsedMs)) stageTotalMs=\(String(format: "%.1f", layoutMetrics.total * 1000)) stages={\(stageSummary)}"
-        )
         BrowserLayoutDeviceDiagnostic.summary("🔬 BROWSER_DEVICE sessionEnsure makeLayoutDone spine=\(diagnosticSpine) boxes=\(result.boxCount) content=\(result.contentSize)")
+        let performanceSink = config.onPerformanceDiagnostic
+        for (stage, elapsed) in layoutMetrics.stages.sorted(by: { $0.key < $1.key }) {
+            performanceSink?("stage=\(stage) ms=\(String(format: "%.2f", elapsed * 1000)) spine=\(diagnosticSpine) gen=\(generation)")
+        }
+        performanceSink?("stage=makeLayout.total ms=\(String(format: "%.2f", makeLayoutElapsedMs)) metricsTotal=\(String(format: "%.2f", layoutMetrics.total * 1000)) spine=\(diagnosticSpine) gen=\(generation)")
         #endif
         sourceText = result.sourceText
         pictureOffsets = BrowserPictureOffsets(result.pictureOffsets)
@@ -442,7 +428,7 @@ public final class BrowserLayoutSession {
         #endif
         Self.logK1K2Layout(rootBox: result.rootBox, config: config, spine: diagnosticSpine, generation: generation)
         #if DEBUG
-        BrowserLayoutDeviceDiagnostic.summary("🔬 BROWSER_DEVICE sessionEnsure complete spine=\(diagnosticSpine) elapsedMs=\(String(format: "%.1f", (CACurrentMediaTime() - ensureStart) * 1000))")
+        BrowserLayoutDeviceDiagnostic.summary("🔬 BROWSER_DEVICE sessionEnsure complete spine=\(diagnosticSpine)")
         #endif
     }
 
