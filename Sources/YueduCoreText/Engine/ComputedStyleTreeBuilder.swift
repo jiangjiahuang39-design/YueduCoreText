@@ -101,6 +101,9 @@ public struct BrowserLayoutConfig {
     public var textTransform: ((NSMutableAttributedString) -> Void)? = nil
     /// Opt-in local diagnostic sink. Contains CSS/geometry metadata, never chapter text.
     public var onDiagnostic: ((CSSFrontendDiagnostic) -> Void)? = nil
+    /// Opt-in performance sink used by host-app diagnostics exports.
+    /// Messages contain stage names and durations only; never chapter content.
+    public var onPerformanceDiagnostic: ((String) -> Void)? = nil
     /// CSS font-family resolver (embedded @font-face families). nil → UIFont(name:).
     public var fontResolver: (([String], Int, Bool, CGFloat) -> UIFont?)?
     /// Explicit document writing mode. Vertical-rl currently accepts normal-flow
@@ -141,7 +144,8 @@ public struct BrowserLayoutConfig {
         cjkTypographyStyle: CJKTypographyStyle? = nil,
         bottomJustify: Bool = false,
         centersSinglePage: Bool = false,
-        onDiagnostic: ((CSSFrontendDiagnostic) -> Void)? = nil
+        onDiagnostic: ((CSSFrontendDiagnostic) -> Void)? = nil,
+        onPerformanceDiagnostic: ((String) -> Void)? = nil
     ) {
         self.renderWidth = renderWidth
         self.renderHeight = renderHeight
@@ -163,6 +167,7 @@ public struct BrowserLayoutConfig {
         self.bottomJustify = bottomJustify
         self.centersSinglePage = centersSinglePage
         self.onDiagnostic = onDiagnostic
+        self.onPerformanceDiagnostic = onPerformanceDiagnostic
     }
 
     /// Whether the paged walker applies 底部對齊. The walker runs in logical
